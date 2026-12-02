@@ -1,0 +1,2 @@
+export async function openCamera(video,facing){const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}});try{video.srcObject=stream;await video.play();return stream}catch(e){stream.getTracks().forEach(t=>t.stop());video.srcObject=null;throw e}}
+export function closeCamera(video){video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null}

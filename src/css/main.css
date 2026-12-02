@@ -1,0 +1,26 @@
+* { box-sizing: border-box; }
+:root { color-scheme: dark; font: 15px system-ui, sans-serif; background: #090b10; color: #e5edf5; }
+body { margin: 0; }
+.app { max-width: 900px; margin: auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); }
+header { display: flex; align-items: center; justify-content: space-between; }
+h1 { font: bold 25px monospace; margin: 0; }
+h1 span { color: #64e6b3; }
+button { font: inherit; color: inherit; background: #171d27; border: 1px solid #394553; border-radius: 24px; min-height: 44px; padding: 8px 16px; cursor: pointer; }
+button:disabled { opacity: .45; }
+button:focus-visible { outline: 2px solid #64e6b3; outline-offset: 3px; }
+.viewer { position: relative; flex: 1; min-height: 220px; height: 55vh; height: 55dvh; display: grid; place-items: center; overflow: hidden; background: black; border: 1px solid #303845; border-radius: 18px; }
+canvas { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+#placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: #a0aab8; pointer-events: none; }
+#placeholder[hidden], #panel[hidden] { display: none; }
+#status, footer { margin: 0; text-align: center; color: #a0aab8; font-size: 12px; }
+.modes, .actions { display: flex; justify-content: center; align-items: center; gap: 12px; }
+.modes button { background: transparent; border-color: transparent; }
+.modes button[aria-pressed=true] { color: #64e6b3; border-color: #64e6b3; }
+.capture { width: 76px; height: 76px; border-radius: 50%; background: #64e6b3; color: #090b10; font-weight: bold; border: 4px double #090b10; }
+.capture[aria-pressed=true] { background: #ff9b9b; }
+#panel { display: grid; gap: 12px; padding: 14px; background: #171d27; border-radius: 14px; }
+#panel label { display: grid; grid-template-columns: 90px 1fr; align-items: center; }
+input { width: 100%; accent-color: #64e6b3; }
+.app.expanded { position: fixed; inset: 0; z-index: 10; max-width: none; background: #090b10; overflow: auto; }
+.app.expanded .viewer { flex: 1 0 220px; }
+@media (min-width: 700px) { .viewer { height: 65vh; height: 65dvh; } }
