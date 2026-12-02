@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('output'), toggle = $('toggle');
 let active = false, busy = false, facing = 'environment', frame = 0, last = 0, mode = 'rgb', generation = 0;
 function sync() {
-  toggle.textContent = active ? 'Stop' : 'Start';
+  toggle.setAttribute('aria-label', active ? 'Stop camera' : 'Start camera');
   toggle.setAttribute('aria-pressed', String(active));
   toggle.disabled = busy;
   $('flip').disabled = busy;
@@ -47,6 +47,7 @@ toggle.onclick = () => active ? stop() : start();
 $('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; if(active) start(); else $('status').textContent = facing === 'user' ? 'Front camera selected' : 'Rear camera selected'; };
 document.querySelectorAll('[data-mode]').forEach(button => button.onclick = () => { mode = button.dataset.mode; document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===button))); });
 $('settings').onclick = () => { $('panel').hidden = !$('panel').hidden; $('settings').setAttribute('aria-expanded',String(!$('panel').hidden)); };
-$('full').onclick = () => { const expanded = $('app').classList.toggle('expanded'); $('full').textContent = expanded ? 'Exit' : 'Expand'; };
+$('full').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else if ($('app').requestFullscreen) await $('app').requestFullscreen(); else $('app').classList.toggle('immersive'); } catch { $('app').classList.toggle('immersive'); } };
+window.addEventListener('keydown', e => { if(e.key === 'Escape') { $('panel').hidden = true; $('settings').setAttribute('aria-expanded','false'); $('app').classList.remove('immersive'); } });
 window.addEventListener('pagehide', stop);
 sync();
