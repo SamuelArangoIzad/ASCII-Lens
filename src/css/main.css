@@ -22,3 +22,9 @@
 
 /* G4.9: narrow viewport and short landscape controls */
 .zoom-controls{max-width:100%;gap:4px;flex-wrap:wrap}.zoom-controls button{min-width:44px;padding:0 5px}#panel input[type=checkbox]{width:22px;height:22px;justify-self:end}#panel output,#panel p{overflow-wrap:anywhere;margin:0} @media(orientation:landscape) and (max-height:550px){.zoom-controls{position:static;max-width:100%;width:100%;padding:0}.bottom{overflow-y:auto}.zoom-controls button{min-width:44px}}
+
+#deep-controls{min-width:0;display:grid;gap:10px;border:1px solid #ffffff30;border-radius:12px;padding:10px}#deep-labels{min-width:0;background:#252525;color:white;border:1px solid #ffffff30;padding:6px}#deep-preview{width:100%;height:auto}#deep-results{white-space:pre-wrap;font-size:12px}#deep-preview[hidden]{display:none}
+
+/* G5.18 Tactical HUD: telemetry stays in the control rail, outside the camera canvas. */
+#hud-telemetry{max-width:100%;padding:5px 9px;border:1px solid #7ce8df55;border-radius:6px;background:#081619e8;color:#7ce8df;font:11px monospace;text-align:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(orientation:landscape) and (max-height:550px){#hud-telemetry{font-size:10px;padding:4px;line-height:1.3}}

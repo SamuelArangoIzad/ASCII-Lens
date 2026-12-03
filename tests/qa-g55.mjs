@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const load=async p=>import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL(p,import.meta.url))).toString('base64'));
+const {Watchdog}=await load('../src/js/core/watchdog.js');
+const {VisionScheduler}=await load('../src/js/core/scheduler.js');
+let now=0, release, queue=[];
+const w=new Watchdog({clock:()=>now,visionTimeout:60,frameTimeout:5});
+const s=new VisionScheduler({clock:()=>now,defer:f=>queue.push(f)});
+const jobs=[{kind:'object',ready:()=>true,run:()=>new Promise(r=>release=r)}];
+assert(s.dispatch(jobs));const task=queue.shift()();
+now=6;assert.deepEqual(w.check({active:true,visionSince:s.startedAt,ready:true}),['render-timeout']);
+now=60;assert.deepEqual(w.check({active:true,visionSince:s.startedAt,ready:true}),['vision-timeout']);
+assert.deepEqual(w.check({active:true,visionSince:s.startedAt,ready:true}),[]);
+s.invalidate();assert(!s.dispatch(jobs));release();await task;assert.equal(s.startedAt,null);assert.equal(s.busy,false);
+w.frame();assert.deepEqual(w.check({active:true,visionSince:null,ready:true}),[]);
+console.log('PASS: watchdog deadlines, deduplication, safe inference lock, recovery');

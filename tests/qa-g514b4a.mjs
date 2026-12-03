@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const code=await readFile('src/js/vision/model-identity.js');
+const {ModelIdentity,topClass,classifyIdentity}=await import('data:text/javascript;base64,'+code.toString('base64'));
+const data=JSON.parse(await readFile('data/vision/mobilenet-class-index.json','utf8'));
+let calls=0;
+const identity=new ModelIdentity('mock',async()=>{calls++;return {ok:true,json:async()=>data};});
+const a=identity.load(),b=identity.load();assert.equal(a,b);await a;await identity.load();assert.equal(calls,1);
+assert.equal(identity.rows.length,1000);assert.equal(identity.rows.filter(r=>r.catalogId!==null).length,543);
+assert.equal(new Set(identity.rows.map(r=>r.wnid)).size,1000);
+for(const [a,b] of [[134,517],[264,474],[638,639]]){assert.notEqual(identity.get(a).wnid,identity.get(b).wnid);assert.notEqual(identity.get(a).label,identity.get(b).label);}
+assert.equal(identity.get(-1),null);assert.equal(identity.get(1000),null);assert.equal(identity.get('134'),null);
+const values=new Float32Array(1000);values[134]=15;assert.equal(topClass(values).classIndex,134);assert.ok(topClass(values).probability>0.99);
+let disposed=0, inferred=0;
+const model={infer(_image,embedding){assert.equal(embedding,false);inferred++;return {data:async()=>values,dispose(){disposed++;}};}};
+const found=await classifyIdentity(model,{},identity);assert.equal(found.detailClassIndex,134);assert.equal(found.detail,'crane (bird)');assert.equal(found.detailWNID,identity.get(134).wnid);assert.equal(found.detailCatalogId,identity.get(134).catalogId);
+values.fill(0);assert.equal(await classifyIdentity(model,{},identity),null);
+values[0]=NaN;await assert.rejects(classifyIdentity(model,{},identity),/Invalid MobileNet logit/);assert.equal(disposed,3);assert.equal(inferred,3);
+await assert.rejects(classifyIdentity({infer(){return {data:async()=>{throw Error('read failed')},dispose(){disposed++;}};}},{},identity),/read failed/);assert.equal(disposed,4);
+assert.throws(()=>topClass([1,2]),/1000/);
+let tries=0;const retry=new ModelIdentity('mock',async()=>{if(++tries===1)throw Error('offline');return {ok:true,json:async()=>data};});await assert.rejects(retry.load(),/offline/);assert.equal(retry.rows,null);await retry.load();assert.equal(retry.get(0).classIndex,0);
+const bad=new ModelIdentity('mock',async()=>({ok:true,json:async()=>({...data,classes:data.classes.map((r,i)=>i===1?{...r,wnid:data.classes[0].wnid}:r)})}));await assert.rejects(bad.load(),/Invalid identity entry/);assert.equal(bad.rows,null);
+const classifier=await readFile('src/js/vision/extended-classifier.js','utf8');assert.ok(classifier.includes('classifyIdentity(model,crop,identity)'));assert.ok(classifier.includes('getModelIdentity()'));
+console.log('PASS: 1000 identities, 543 exact links, collision separation, lazy loading, retry, logits, tensor disposal and classifier wiring');

@@ -1,0 +1,27 @@
+{
+  "version": "0.5.0",
+  "targetVersion": "0.5.0",
+  "productionApproved": true,
+  "blockers": [],
+  "timestamp": "2026-12-03T19:59:39.108900+00:00",
+  "manualValidation": {
+    "baselineCatalogRecords": 1175,
+    "baselineRedistributionAuthorized": true,
+    "physicalCameraQA": true,
+    "recognitionQA": true,
+    "runtimeStability": true,
+    "networkInspectionCompleted": true,
+    "cameraFrameUploadsObserved": false,
+    "evidenceType": "owner-attestation",
+    "timestamp": "2026-12-03T20:18:11.897518+00:00"
+  },
+  "ownerReleaseAuthorized": true,
+  "independentLicenseCertification": false,
+  "residualLicenseUncertainties": [
+    "Historical WordNet/OMW generation provenance",
+    "Final model weight licensing",
+    "Transitive dependency licensing"
+  ],
+  "approvalBasis": "Owner release authorization",
+  "approvedAt": "2026-12-03T20:21:04.375961+00:00"
+}

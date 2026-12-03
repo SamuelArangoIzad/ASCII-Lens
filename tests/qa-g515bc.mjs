@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {searchCategory,suggestCatalog} from '../src/js/vision/catalog-candidates.js';
+const seed={id:'HOUSEHOLD-000001',name:{en:'bottle',es:'botella'},aliases:{en:[],es:[]},subcategory:'containers'};
+const other={...seed,id:'HOUSEHOLD-000002',name:{en:'glass bottle',es:'botella de vidrio'}};
+const rows=[seed,other];let loads=0;const view={get:id=>rows.find(r=>r.id===id),list:()=>rows};const catalog={listCategory:async()=>rows,categoryMetadata:async()=>({shards:new Map([['household',{}]])}),loadCategory:async()=>{loads++;return view}};
+assert.deepEqual((await searchCategory(catalog,'household','BOTÉLLA')).map(r=>r.id),rows.map(r=>r.id));
+assert.deepEqual(await searchCategory(catalog,'household','x'),[]);
+const d={class:'bottle',score:.9,identityModel:'coco_ssd',catalogId:seed.id};
+assert.deepEqual(await suggestCatalog(catalog,[d],0),['bottle','thermos','water bottle','glass bottle']);
+assert.deepEqual(await suggestCatalog(catalog,[d],1501),[]);assert.equal(loads,1);
+console.log('PASS: bilingual lookup, category context, stale rejection, bounded candidates');

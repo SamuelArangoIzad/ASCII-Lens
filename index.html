@@ -21,11 +21,14 @@
     <div id="photo-flash" aria-hidden="true"></div>
     </section>
     <div id="photo-message" role="status" hidden></div>
-    <div class="bottom"><div class="zoom-controls" role="group" aria-label="Camera zoom"><button data-zoom="0.5" aria-pressed="false" disabled title="Ultra wide unavailable">0.5x</button><button data-zoom="1" aria-pressed="true">1x</button><button data-zoom="2" aria-pressed="false">2x</button><button data-zoom="3" aria-pressed="false">3x</button><button data-zoom="5" aria-pressed="false">5x</button><output id="zoom-value" aria-live="off">1.0x</output></div><div class="modes" role="group" aria-label="Color mode">
+    <div class="bottom"><output id="hud-telemetry" hidden aria-live="off"></output><div class="zoom-controls" role="group" aria-label="Camera zoom"><button data-zoom="0.5" aria-pressed="false" disabled title="Ultra wide unavailable">0.5x</button><button data-zoom="1" aria-pressed="true">1x</button><button data-zoom="2" aria-pressed="false">2x</button><button data-zoom="3" aria-pressed="false">3x</button><button data-zoom="5" aria-pressed="false">5x</button><output id="zoom-value" aria-live="off">1.0x</output></div><div class="modes" role="group" aria-label="Color mode">
       <button data-mode="mono" aria-pressed="false">Mono</button><button data-mode="rgb" aria-pressed="true">RGB</button><button data-mode="matrix" aria-pressed="false">Matrix</button><button data-mode="cyberpunk" aria-pressed="false">Cyberpunk</button><button data-mode="amber" aria-pressed="false">Amber</button><button data-mode="tactical" aria-pressed="false">Tactical</button>
     </div>
     <div class="actions"><button id="full" class="round" aria-label="Fullscreen">⛶</button><button id="toggle" class="capture" aria-label="Start camera" aria-pressed="false"><span></span></button><button id="photo" class="round" aria-label="Download ASCII photo" title="Download ASCII photo" disabled><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button><button id="flip" class="round" aria-label="Switch camera">↻</button></div></div>
     <section id="panel" hidden aria-label="Rendering settings">
+      <label>Performance diagnostics <input id="profile-enable" type="checkbox"></label>
+      <output id="profile-status">Profiling off</output>
+      <button id="profile-export" type="button">Export diagnostics JSON</button>
       <label>Camera device <select id="camera-device" disabled><option value="">Automatic</option></select></label>
       <output id="camera-capabilities" aria-live="polite">Start camera to inspect capabilities</output>
       <label>Zoom <input id="zoom" type="range" min="1" max="5" step="0.1" value="1"></label>
@@ -34,6 +37,24 @@
       <label><input type="checkbox" id="adaptive-ai" checked> Adaptive AI performance</label>
       <p id="adaptive-status" role="status">Full</p>
       <p id="extended-status" role="status">Extended AI off</p>
+      <fieldset id="deep-controls"><legend>Deep Scan (experimental)</legend>
+      <p>Manual snapshot analysis. Downloads a large model (approximately 156 MB; actual size may vary). Local inference, English labels only.</p>
+      <label>Object names <input id="deep-labels" maxlength="323" value="dog, cat, smartphone, backpack"></label>
+      <label>Recognition profile <select id="deep-profile"><option value="automatic">Automatic</option><option value="clothing">Clothing</option><option value="accessories">Accessories</option><option value="containers">Containers</option><option value="electronics">Electronics</option><option value="animals">Animals</option><option value="food">Food</option><option value="tools">Tools</option><option value="vehicles">Vehicles</option><option value="household">Household</option><option value="plants">Plants</option><option value="sports">Sports</option></select></label>
+      <button id="deep-profile-apply" type="button">Apply profile candidates</button>
+      <button id="deep-suggest" type="button">Suggest from AI Scan</button>
+      <label>Catalog category <select id="semantic-category"><option value="accessories">Accessories</option><option value="animals">Animals</option><option value="food">Food</option><option value="household">Household</option><option value="clothing">Clothing</option><option value="electronics">Electronics</option><option value="tools">Tools</option><option value="vehicles">Vehicles</option><option value="plants">Plants</option><option value="sports">Sports</option><option value="miscellaneous">Miscellaneous</option></select></label>
+      <label>Search EN / ES <input id="semantic-query" maxlength="80" placeholder="e.g. mochila"></label>
+      <button id="semantic-search" type="button">Search catalog</button>
+      <label>Catalog matches <select id="semantic-results" aria-label="Catalog matches"></select></label>
+      <button id="semantic-add" type="button" disabled>Add selected name</button>
+      <output id="semantic-status" role="status"></output>
+      <button id="deep-run" type="button" disabled>Analyze snapshot</button>
+      <button id="deep-cancel" type="button" disabled>Cancel / clear</button>
+      <output id="deep-status" role="status">Experimental — off</output>
+      <canvas id="deep-preview" hidden width="1" height="1" aria-label="Analyzed snapshot"></canvas>
+      <output id="deep-results"></output></fieldset>
+      <label>Detection HUD <select id="hud-mode"><option value="detailed">Detailed</option><option value="compact">Compact</option><option value="off">Off</option></select></label>
       <label>Quality <select id="quality"><option value="performance">Performance</option><option value="balanced" selected>Balanced</option><option value="hd">HD</option></select></label>
       <label>Edge detail <input id="edges" type="range" min="0" max="1" step="0.1" value="0.3"></label>
       <label>Density <input id="density" type="range" min="40" max="240" value="100"></label>
@@ -45,5 +66,16 @@
 
   </main>
   <script type="module" src="src/js/app.js"></script>
+
+<a id="privacyPolicyLink"
+   href="./privacy.html"
+   target="_blank"
+   rel="noopener noreferrer"
+   style="position:fixed;bottom:4px;right:8px;
+          z-index:20;font:10px monospace;
+          color:#7ce8df;background:#080b0d;
+          padding:3px 6px;border-radius:3px;">
+   Privacy
+</a>
 </body>
 </html>

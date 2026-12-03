@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const src=await readFile(new URL('../src/js/vision/detection-overlay.js',import.meta.url));
+const {visibleArea,hudLines,drawDetections}=await import('data:text/javascript;base64,'+src.toString('base64'));
+assert.deepEqual(visibleArea(1280,720,360,640),{x:437.5,y:0,w:405,h:720});
+const d={class:'bottle',id:1,score:.9,bbox:[500,100,80,100],detail:'thermos',detailScore:.8,detailAt:100};
+assert.equal(hudLines(d,200).length,3);assert.equal(hudLines(d,2600).length,2);assert.match(hudLines({...d,approximate:true},200)[1],/REGIONAL/);assert.equal(hudLines(d,200,true).length,1);
+const texts=[];let saves=0,restores=0;
+const ctx={save(){saves++},restore(){restores++},strokeRect(){},setLineDash(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillRect(){},measureText(s){return {width:s.length*8}},fillText(s,x,y,w){texts.push({s,x,y,w})}};
+const canvas={width:1280,height:720,clientWidth:360,clientHeight:640,getContext:()=>ctx};
+const crop={x:0,y:0,width:1280,height:720};
+drawDetections(canvas,[d,...Array(20).fill(d)],crop,200);assert.ok(texts.length>0&&texts.length<=6);assert.ok(texts.every(t=>t.x>=437.5&&t.x+t.w<=842.5&&t.y>=0));assert.equal(saves,restores);const n=texts.length;drawDetections(canvas,[d],crop,200,{mode:'off'});assert.equal(texts.length,n);
+console.log('PASS: HUD provenance, visible crop, detail expiry, bounded labels, off mode and canvas state');

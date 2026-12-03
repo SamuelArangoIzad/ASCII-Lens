@@ -1,0 +1,79 @@
+name: ASCII-Lens Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ascii-lens-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate release approval
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path('config/release-approval.json').read_text())
+          version = Path('VERSION').read_text().strip()
+          assert p['productionApproved'] is True
+          assert p['version'] == version
+          assert version == '0.5.0'
+          assert not p['blockers']
+          print('Release approval verified')
+          PY
+
+      - name: Run regression tests
+        run: |
+          count=0
+          for test in tests/qa-*.mjs; do
+            node "$test"
+            count=$((count + 1))
+          done
+          test "$count" -ge 25
+
+      - name: Build selective site
+        run: |
+          mkdir -p _site/docs/licenses
+          cp index.html privacy.html favicon.ico _site/
+          cp LICENSE PRIVACY.md THIRD_PARTY_NOTICES.md VERSION _site/
+          cp .nojekyll _site/
+          cp -r src assets data _site/
+          find docs/licenses -maxdepth 1 -type f ! -name '*.json' -exec cp {} _site/docs/licenses/ \;
+          test -f _site/index.html
+          test -f _site/data/vision/manifest.json
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const source=await readFile(new URL('../src/js/vision/coco-identity.js',import.meta.url),'utf8');
+const {cocoIdentities,cocoIdentity,annotateDetection,regionalIdentity}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+assert.equal(cocoIdentities.length,80);assert.equal(new Set(cocoIdentities.map(r=>r.label)).size,80);
+assert.equal(cocoIdentities.filter(r=>r.catalogId).length,67);
+assert.equal(cocoIdentity('mouse').catalogId,'ELECTRONICS-000027');assert.equal(cocoIdentity('bird').catalogId,null);
+assert.equal(cocoIdentity('dining table').catalogId,null);assert.equal(cocoIdentity('dining table').relatedCatalogId,'HOUSEHOLD-000004');
+assert.equal(annotateDetection({class:'mouse',bbox:[0,0,1,1]}).catalogId,'ELECTRONICS-000027');
+assert.equal(annotateDetection({class:'mouse',approximate:true}).catalogId,null);
+const detail={detailClassIndex:673,detailWNID:'n03793489',detailCatalogId:null};
+assert.equal(annotateDetection({class:'mouse',approximate:true,...regionalIdentity(detail)}).identityId,'IMAGENET-0673');
+assert.equal(regionalIdentity({...detail,detailClassIndex:264}),null);
+assert.equal(annotateDetection({class:'dog',detailCatalogId:'ANIMALS-000029'}).catalogId,'ANIMALS-000001');
+assert.equal(annotateDetection({class:'unknown'}).identityId,null);
+const app=await readFile(new URL('../src/js/app.js',import.meta.url),'utf8');assert.ok(app.includes('...annotateDetection(d)'));assert.ok(app.includes('regionalIdentity(detail)'));assert.ok(!app.includes("objectCatalog.match('coco_ssd'"));
+console.log('PASS: 80 COCO identities, 67 links, mouse/bird correction, regional provenance and app wiring');

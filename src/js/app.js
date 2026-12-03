@@ -1,4 +1,23 @@
+import {profileDefaults,specialize} from './vision/recognition-profiles.js';
+import {fuseDetections} from './vision/detection-fusion.js';
+import {ObjectCatalog} from './vision/object-catalog.js';
+import {searchCategory,suggestCatalog} from './vision/catalog-candidates.js';
+import {selectCandidates} from './vision/semantic-candidates.js';
+import {prompts,cleanDeep} from './vision/deep-scan.js';
+import {modelRegistry} from './vision/model-registry.js';
+import {annotateDetection,regionalIdentity} from './vision/coco-identity.js';
+import {MobileBudget} from './core/mobile-budget.js';
+const mobileBudget=new MobileBudget({cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:globalThis.matchMedia?.('(pointer: coarse)').matches});
+let lastRaf=0;
+import {Watchdog} from './core/watchdog.js';
+const watchdog=new Watchdog();
+let watchdogEvents=0;
+import {AsciiWorkerClient} from './core/ascii-worker-client.js';
+const asciiWorker=new AsciiWorkerClient();
+import {VisionScheduler} from './core/scheduler.js';
+import {Profiler} from './core/profiler.js';
 import {AdaptivePerformance} from './vision/adaptive-performance.js';
+import {modelPolicy,detailSlots} from './vision/model-policy.js';
 import {cleanDetections,DetailConfirmation} from './vision/detection-precision.js';
 const confirmation=new DetailConfirmation();
 import {proposals,regionalDetection,overlapsExisting} from './vision/region-proposals.js';
@@ -10,8 +29,15 @@ import {loadDetector} from './vision/object-detector.js';
 import {drawDetections} from './vision/detection-overlay.js';
 import {openCamera, closeCamera, inspectCamera} from './camera.js';
 import {render, PROFILES, sourceCrop} from './ascii-engine.js';
-const $ = id => document.getElementById(id);
+const elements=new Map();
+const $ = id => {if(!elements.has(id))elements.set(id,document.getElementById(id));return elements.get(id);};
+const profiler=new Profiler();
+const scheduler=new VisionScheduler({onError:error=>console.error("Vision scheduler",error)});
+let profiling=false, previousFrame=0, previousRender=0, observer=null, heartbeat=0, lastBeat=0;
+const metric=(name,start)=>{if(profiling)profiler.sample(name,performance.now()-start);};
 const video = $('video'), canvas = $('output'), toggle = $('toggle');
+let hudFrames=0,hudStart=0;
+let renderAverage=0, renderSamples=0, renderPressure=0, recovery=0, lastVideoTime=-1, lastExposureUpdate=0;
 let active = false, busy = false, facing = 'environment', frame = 0, last = 0, mode = 'rgb', generation = 0;
 let zoom = 1, selectedDevice = "";
 let cameraInfo = null, wide = false, normalDevice = "", nativeWide = false;
@@ -23,11 +49,18 @@ function showZoom(){
   document.querySelectorAll('[data-zoom]').forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.zoom === (wide ? 0.5 : zoom))));
 }
 let aiEnabled=false, aiEpoch=0, inferenceBusy=false, lastScan=-Infinity, detections=[], detectedAt=0;
-let lastDetail=-Infinity, detailEpoch=0, regionStep=0, regional=[];
+let lastDetail=-Infinity, detailEpoch=0, regionStep=0, regional=[], detailCycle=0;
 $('extended-ai').onchange=()=>{if(!$('extended-ai').checked)$('regional-ai').checked=false;detailEpoch++;lastDetail=-Infinity;resetScan();$('extended-status').textContent=$('extended-ai').checked?'Extended AI ready — enable AI Scan':'Extended AI off';};
 $('regional-ai').onchange=()=>{detailEpoch++;resetScan();if($('regional-ai').checked){$('extended-ai').checked=true;$('extended-status').textContent='Extended AI ready — enable AI Scan';}};
 const adaptive=new AdaptivePerformance();
-const budget=()=>adaptive.settings($('quality').value,$('adaptive-ai').checked);
+const budget=()=>{
+  const mobile=mobileBudget.settings($('quality').value,renderPressure);
+  const enabled=$('adaptive-ai').checked;
+  return modelPolicy(adaptive.settings(mobile.quality,enabled),{
+    enabled,mobileLevel:mobile.level,object:aiEnabled,face:faceEnabled,
+    extended:$('extended-ai').checked,regional:$('regional-ai').checked
+  });
+};
 function reportBudget(){const b=budget();$('adaptive-status').textContent=`${['Full','Reduced','Economy'][b.level]} · ${b.objectSize}px · ${b.objectInterval}ms`;}
 $('adaptive-ai').onchange=()=>{adaptive.reset();reportBudget();};
 const scanCanvas=document.createElement('canvas');
@@ -37,12 +70,13 @@ function resizeScan(c,w,h,scale){
   if(c.width!==width)c.width=width;
   if(c.height!==height)c.height=height;
 }
-function resetScan(){confirmation.reset();regional=[];regionStep=0;lastDetail=-Infinity;objectTracker.reset();aiEpoch++;detections=[];detectedAt=0;lastScan=-Infinity;}
+function resetScan(){scheduler.invalidate();confirmation.reset();regional=[];regionStep=0;detailCycle=0;lastDetail=-Infinity;objectTracker.reset();aiEpoch++;detections=[];detectedAt=0;lastScan=-Infinity;}
+const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
 async function scan(t){
   if(!aiEnabled||!active||inferenceBusy||faceBusy||t-lastScan<budget().objectInterval||video.readyState<2||!video.videoWidth) return;
-  inferenceBusy=true;lastScan=t;const epoch=aiEpoch;const b=budget();let measured;
+  inferenceBusy=true;lastScan=t;const epoch=aiEpoch;const b=budget();let measured,objectLease,classifierLease;
   try {
-    const model=await loadDetector();
+    const loadAt=performance.now(); objectLease=await modelRegistry.acquire('coco_ssd'); const model=objectLease.model; metric('objectLoad',loadAt);
     if(epoch!==aiEpoch||!active||!aiEnabled)return;
     measured=performance.now();
     const vw=video.videoWidth,vh=video.videoHeight,scale=Math.min(1,b.objectSize/Math.max(vw,vh));
@@ -50,26 +84,34 @@ async function scan(t){
     resizeScan(scanCanvas,vw,vh,scale);
     if(previousSize!==`${scanCanvas.width}x${scanCanvas.height}`){confirmation.reset();regional=[];}
     scanContext.drawImage(video,0,0,scanCanvas.width,scanCanvas.height);
-    const result=cleanDetections(await model.detect(scanCanvas,20,0.55),scanCanvas.width,scanCanvas.height);
+    const detectAt=performance.now(); const result=cleanDetections(await model.detect(scanCanvas,20,0.55),scanCanvas.width,scanCanvas.height); metric('objectDetect',detectAt);
+    if(epoch!==aiEpoch||!active||!aiEnabled)return;
+    await yieldUI();
     if($('extended-ai').checked && t-lastDetail>=b.detailInterval && epoch===aiEpoch){
       lastDetail=t;const de=detailEpoch;
       try{
         $('extended-status').textContent='Extended AI loading / scanning';
-        const classifier=await loadClassifier();
+        const loadAt=performance.now(); classifierLease=await modelRegistry.acquire('mobilenet'); const classifier=classifierLease.model; metric('classifierLoad',loadAt);
         if(epoch!==aiEpoch||de!==detailEpoch||!active)return;
-        const candidates=result.filter(d=>d.class!=='person').sort((a,b)=>b.score-a.score).slice(0,Math.min(2,b.detailBudget, $('regional-ai').checked ? Math.floor(b.detailBudget/2) : b.detailBudget));
+        const candidates=result.filter(d=>d.class!=='person').sort((a,b)=>b.score-a.score).slice(0,detailSlots(b.detailBudget,$('regional-ai').checked,detailCycle++));
         for(const d of candidates){
-          const detail=await classifyRegion(classifier,scanCanvas,d.bbox);
+          await yieldUI();
+          if(epoch!==aiEpoch||de!==detailEpoch||!active)return;
+          const classifyAt=performance.now(); const detail=await classifyRegion(classifier,scanCanvas,d.bbox); metric('classification',classifyAt);
           if(epoch!==aiEpoch||de!==detailEpoch||!active)return;
           if(detail&&confirmation.observe({...d,...detail},performance.now()))Object.assign(d,detail);
         }
-        if($('regional-ai').checked){
+        if($('regional-ai').checked&&b.detailBudget>candidates.length){
           const found=[];
           for(const bbox of proposals(result,scanCanvas.width,scanCanvas.height,regionStep).slice(0,Math.max(0,b.detailBudget-candidates.length))){
-            const detail=await classifyRegion(classifier,scanCanvas,bbox);
+            await yieldUI();
+          if(epoch!==aiEpoch||de!==detailEpoch||!active)return;
+          const classifyAt=performance.now(); const detail=await classifyRegion(classifier,scanCanvas,bbox); metric('classification',classifyAt);
             if(epoch!==aiEpoch||de!==detailEpoch||!active)return;
-            const d=regionalDetection(detail,bbox);
-            if(d&&confirmation.observe(d,performance.now())&&!result.some(r=>r.class!=='person'&&overlapsExisting(r,d))&&!found.some(r=>overlapsExisting(r,d)))found.push(d);
+            const identity=regionalIdentity(detail);
+            const candidate=identity?regionalDetection(detail,bbox):null;
+            const d=candidate?{...candidate,...identity}:null;
+            if(d&&confirmation.observe(d,performance.now()))found.push(d);
           }
           regionStep+=2;
           regional=found.map(d=>({...d,until:performance.now()+2400}));
@@ -78,41 +120,43 @@ async function scan(t){
       }catch(error){if(de===detailEpoch&&epoch===aiEpoch){$('extended-ai').checked=false;$('regional-ai').checked=false;regional=[];$('extended-status').textContent='Extended AI unavailable — enable to retry';}}
     }
     if(epoch!==aiEpoch||!active||!aiEnabled||vw!==video.videoWidth||vh!==video.videoHeight)return;
-    if($('extended-ai').checked&&$('regional-ai').checked)result.push(...regional.filter(d=>d.until>performance.now()&&!result.some(r=>r.class!=='person'&&overlapsExisting(r,d))));
+    if($('extended-ai').checked&&$('regional-ai').checked)result.push(...regional.filter(d=>d.until>performance.now()));
     const sx=vw/scanCanvas.width,sy=vh/scanCanvas.height;
-    detections=result.map(d=>({...d,bbox:d.bbox.map((v,i)=>v*(i%2?sy:sx))}));detectedAt=performance.now();objectTracker.update(detections,detectedAt);
+    detections=fuseDetections(result.map(d=>({...annotateDetection(d),bbox:d.bbox.map((v,i)=>v*(i%2?sy:sx))})),vw,vh);detectedAt=performance.now();objectTracker.update(detections,detectedAt);
     $('ai-scan').textContent=`AI Scan (${detections.length})`;
   } catch(error){if(epoch===aiEpoch){aiEnabled=false;resetScan();$('ai-scan').setAttribute('aria-pressed','false');$('ai-scan').textContent='AI retry';notifyPhoto('AI unavailable — retry scan');}}
-  finally{if(measured!==undefined&&epoch===aiEpoch){adaptive.observe(performance.now()-measured);reportBudget();}inferenceBusy=false;}
+  finally{classifierLease?.release();objectLease?.release();if(document.hidden)void modelRegistry.releaseIdle();if(measured!==undefined&&epoch===aiEpoch){adaptive.observe(performance.now()-measured);reportBudget();}if(epoch===aiEpoch)lastScan=performance.now();inferenceBusy=false;if(!active){scanCanvas.width=1;scanCanvas.height=1;}}
 }
 $('ai-scan').onclick=()=>{
-  aiEnabled=!aiEnabled;resetScan();$('ai-scan').setAttribute('aria-pressed',String(aiEnabled));
+  aiEnabled=!aiEnabled;resetScan();
+  $('ai-scan').setAttribute('aria-pressed',String(aiEnabled));
   $('ai-scan').textContent=aiEnabled?'AI loading':'AI Scan';
 };
 let faceEnabled=false, faceEpoch=0, faceBusy=false, faceLast=-Infinity, faces=[], facesAt=0;
 const faceCanvas=document.createElement('canvas'), faceContext=faceCanvas.getContext('2d');
-function resetFaces(){faceTracker.reset();faceEpoch++;faces=[];facesAt=0;faceLast=-Infinity;}
+function resetFaces(){scheduler.invalidate();faceTracker.reset();faceEpoch++;faces=[];facesAt=0;faceLast=-Infinity;}
 async function scanFaces(t){
   if(!faceEnabled||!active||faceBusy||inferenceBusy||t-faceLast<budget().faceInterval||video.readyState<2||!video.videoWidth)return;
-  faceBusy=true;faceLast=t;const epoch=faceEpoch;
+  faceBusy=true;faceLast=t;const epoch=faceEpoch;let measured,faceLease;
   try{
-    const model=await loadFaceDetector();
+    const loadAt=performance.now(); faceLease=await modelRegistry.acquire('blazeface'); const model=faceLease.model; metric('faceLoad',loadAt);
     if(epoch!==faceEpoch||!active||!faceEnabled)return;
     const vw=video.videoWidth,vh=video.videoHeight,scale=Math.min(1,budget().faceSize/Math.max(vw,vh));
     resizeScan(faceCanvas,vw,vh,scale);
     faceContext.drawImage(video,0,0,faceCanvas.width,faceCanvas.height);
-    const result=model.detect(faceCanvas);
+    const detectAt=performance.now(); measured=detectAt; const result=model.detect(faceCanvas); metric('faceDetect',detectAt);
     if(epoch!==faceEpoch||!active||!faceEnabled)return;
     const sx=vw/faceCanvas.width,sy=vh/faceCanvas.height;
     faces=result.detections.filter(d=>d.boundingBox&&Number.isFinite(d.categories?.[0]?.score)).map(d=>{const b=d.boundingBox;return {class:'face',score:d.categories[0].score,bbox:[b.originX*sx,b.originY*sy,b.width*sx,b.height*sy]};});
     facesAt=performance.now();faceTracker.update(faces,facesAt);$('face-scan').textContent=`Face (${faces.length})`;
   }catch(error){if(epoch===faceEpoch){faceEnabled=false;resetFaces();$('face-scan').setAttribute('aria-pressed','false');$('face-scan').textContent='Face retry';notifyPhoto('Face detector unavailable — retry');}}
-  finally{faceBusy=false;}
+  finally{faceLease?.release();if(document.hidden)void modelRegistry.releaseIdle();if(epoch===faceEpoch&&measured!==undefined){adaptive.observe(performance.now()-measured);reportBudget();}if(epoch===faceEpoch)faceLast=performance.now();faceBusy=false;if(!active){faceCanvas.width=1;faceCanvas.height=1;}}
 }
 $('face-scan').onclick=()=>{faceEnabled=!faceEnabled;resetFaces();$('face-scan').setAttribute('aria-pressed',String(faceEnabled));$('face-scan').textContent=faceEnabled?'Face loading':'Face Scan';};
 const exposure = {offset:0, elapsed:40};
 let hasFrame = false, saving = false, messageTimer;
 function sync() {
+  deepSync();
   $('photo').disabled = !active || busy || !hasFrame || saving;
   toggle.setAttribute('aria-label', active ? 'Stop camera' : 'Start camera');
   toggle.setAttribute('aria-pressed', String(active));
@@ -123,24 +167,141 @@ function sync() {
   wideButton.disabled = busy || !active || (!wide && !canWide());
   wideButton.title = wideButton.disabled ? 'Ultra wide unavailable' : 'Ultra wide camera';
 }
+let deepRequest=null,deepRunning=false,deepEpoch=0,deepModel=null;
+function deepSync(){ $('deep-run').disabled=!active||busy||deepRunning||!!deepRequest||!hasFrame; $('deep-cancel').disabled=!deepRequest&&!deepRunning&&$('deep-preview').hidden; }
+function clearDeep(){deepEpoch++;deepRequest=null;deepModel?.cancel();$('deep-preview').hidden=true;$('deep-preview').width=1;$('deep-preview').height=1;$('deep-results').textContent='';$('deep-status').textContent='Experimental — off';deepSync();}
+$('deep-cancel').onclick=clearDeep;
+const semanticCatalog=new ObjectCatalog();
+let semanticEpoch=0,semanticMatches=[];
+function invalidateSemantic(){semanticEpoch++;semanticMatches=[];$('semantic-results').replaceChildren();$('semantic-add').disabled=true;}
+$('semantic-category').onchange=invalidateSemantic;
+$('semantic-query').oninput=invalidateSemantic;
+$('semantic-search').onclick=async()=>{
+ invalidateSemantic();const token=semanticEpoch;
+ $('semantic-status').textContent='Searching catalog…';
+ try{const rows=await searchCategory(semanticCatalog,$('semantic-category').value,$('semantic-query').value);if(token!==semanticEpoch)return;semanticMatches=rows;
+ $('semantic-results').replaceChildren(...rows.map((r,i)=>new Option(`${r.name.en} / ${r.name.es} · ${r.id}`,String(i))));
+ $('semantic-add').disabled=!rows.length;$('semantic-status').textContent=`${rows.length} matches — review meaning before use`;
+ }catch(e){if(token===semanticEpoch)$('semantic-status').textContent='Catalog unavailable — retry';}
+};
+$('semantic-add').onclick=()=>{const r=semanticMatches[Number($('semantic-results').value)];if(!r)return;const names=[...new Set($('deep-labels').value.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))];const name=r.name.en.trim().toLowerCase();if(!names.includes(name))names.push(name);if(names.length>4){$('semantic-status').textContent='Remove an existing name first (maximum 4)';return;}$('deep-labels').value=names.join(', ');$('semantic-status').textContent='Candidate added — not a detection';};
+$('deep-profile').onchange=()=>{semanticEpoch++;$('deep-status').textContent='Profile selected — apply or suggest candidates';};
+$('deep-labels').addEventListener('input',()=>{semanticEpoch++;});
+$('deep-profile-apply').onclick=()=>{
+ semanticEpoch++;const profile=$('deep-profile').value;
+ if(profile==='automatic'){void $('deep-suggest').onclick();return;}
+ $('deep-labels').value=profileDefaults(profile).join(', ');
+ $('deep-status').textContent='Profile hypotheses — review before analysis';
+};
+$('deep-suggest').onclick=async()=>{
+ const profile=$('deep-profile').value;
+ if(profile!=='automatic'){
+  const token=++semanticEpoch,epoch=aiEpoch,stamp=detectedAt,original=$('deep-labels').value;
+  const recent=active&&aiEnabled?detections:[];
+  let labels=profileDefaults(profile);
+  try{labels=await specialize(semanticCatalog,profile,recent,performance.now()-stamp);}catch(e){console.warn('Profile context unavailable',e);}
+  if(token!==semanticEpoch||epoch!==aiEpoch||$('deep-profile').value!==profile||$('deep-labels').value!==original)return;
+  if(performance.now()-stamp>1500)labels=profileDefaults(profile);
+  $('deep-labels').value=labels.join(', ');$('deep-status').textContent='Profile hypotheses — review before analysis';return;
+ }
+
+ const token=++semanticEpoch,epoch=aiEpoch,stamp=detectedAt,original=$('deep-labels').value;
+ const base=selectCandidates(detections,performance.now()-stamp);
+ if(!active||!aiEnabled||!base.length){$('deep-status').textContent='No recent AI detections — use manual names or enable AI Scan';return;}
+ let suggestions=base;try{suggestions=await suggestCatalog(semanticCatalog,detections,performance.now()-stamp);}catch(e){console.warn('Catalog suggestions unavailable',e);}
+ if(token!==semanticEpoch||epoch!==aiEpoch||!active||!aiEnabled||$('deep-labels').value!==original||performance.now()-stamp>1500)return;
+ $('deep-labels').value=suggestions.join(', ');$('deep-status').textContent='Suggested candidates — review before analysis';
+};
+$('deep-run').onclick=()=>{
+ if(!active||busy||deepRunning||deepRequest||!hasFrame)return;
+ try{
+  const labels=prompts($('deep-labels').value);
+  const c=$('deep-preview');resizeScan(c,video.videoWidth,video.videoHeight,Math.min(1,960/Math.max(video.videoWidth,video.videoHeight)));
+  c.getContext('2d').drawImage(video,0,0,c.width,c.height);c.hidden=false;
+  deepRequest={image:c.toDataURL('image/jpeg',0.9),labels,w:c.width,h:c.height,epoch:++deepEpoch};
+  $('deep-results').textContent='';$('deep-status').textContent='Waiting for current inference…';deepSync();
+ }catch(e){$('deep-status').textContent=String(e.message??e);}
+};
+async function runDeep(){
+ const req=deepRequest;if(!req||!active)return;deepRequest=null;deepRunning=true;deepSync();let lease;
+ try{
+  lease=await modelRegistry.acquire('owlvit');deepModel=lease.model;
+  if(req.epoch!==deepEpoch||!active)return;
+  const start=performance.now();
+  const rows=await deepModel.run(req.image,req.labels,m=>{if(req.epoch===deepEpoch)$('deep-status').textContent=m;});
+  metric('deepScan',start);
+  if(req.epoch!==deepEpoch||!active)return;
+  const results=cleanDeep(rows,req.labels,req.w,req.h),ctx=$('deep-preview').getContext('2d');
+  ctx.strokeStyle='#52d698';ctx.fillStyle='#52d698';ctx.lineWidth=3;ctx.font='16px sans-serif';
+  for(const r of results){const [x,y,w,h]=r.bbox;ctx.strokeRect(x,y,w,h);ctx.fillText(r.label, x,Math.max(16,y));}
+  $('deep-results').textContent=results.map(r=>`${r.label}: ${(r.score*100).toFixed(1)}%`).join('\n');
+  $('deep-status').textContent=`${results.length} candidates · ${((performance.now()-start)/1000).toFixed(1)} s · experimental`;
+ }catch(e){if(req.epoch===deepEpoch)$('deep-status').textContent='Deep Scan failed: '+String(e.message??e);}
+ finally{deepModel=null;lease?.release();await modelRegistry.release('owlvit');deepRunning=false;deepSync();}
+}
+const visionReady=()=>active&&!busy&&!inferenceBusy&&!faceBusy&&video.readyState>=2&&video.videoWidth>0;
+const visionJobs=[
+  {kind:'deep',ready:()=>visionReady()&&!!deepRequest,run:runDeep},
+  {kind:'object',ready:()=>visionReady()&&!deepRequest&&aiEnabled&&performance.now()-lastScan>=budget().objectInterval,run:scan},
+  {kind:'face',ready:()=>visionReady()&&!deepRequest&&faceEnabled&&performance.now()-faceLast>=budget().faceInterval,run:scanFaces}
+];
 function tick(t) {
   if (!active) return;
-  const quality = $('quality').value;
-  if (t-last >= 1000 / PROFILES[quality].fps) {
+  frame = requestAnimationFrame(tick);
+  try {
+  if(profiling){if(previousFrame)profiler.sample('rafGap',t-previousFrame);previousFrame=t;}
+  if(lastRaf)mobileBudget.observe(t-lastRaf);lastRaf=t;
+  const effective=mobileBudget.settings($('quality').value,renderPressure);
+  const quality=effective.quality;
+  const targetFps=Math.min(effective.fpsCap,Math.max(10,PROFILES[quality].fps-renderPressure*5));
+  if (t-last >= 1000 / targetFps && video.currentTime!==lastVideoTime) {
+    lastVideoTime=video.currentTime;
     exposure.elapsed = last ? t-last : 40;
-    const rendered = render(video, canvas, {quality, zoom, exposure:$('auto-exposure').checked ? exposure : null, edges:+$('edges').value, columns:+$('density').value, mode, brightness:+$('brightness').value, contrast:+$('contrast').value});
-    if(rendered) drawDetections(canvas,[...(aiEnabled && t-detectedAt<1500?objectTracker.frame(t):[]),...(faceEnabled && t-facesAt<1500?faceTracker.frame(t):[])],sourceCrop(video.videoWidth,video.videoHeight,zoom),t);
+    const renderAt=performance.now(), token=generation;
+    const options={quality, zoom, exposure:$('auto-exposure').checked ? exposure : null, edges:+$('edges').value, columns:Math.max(1,Math.round(+$('density').value*[1,.8,.6][renderPressure])), mode, brightness:+$('brightness').value, contrast:+$('contrast').value};
+    const crop=sourceCrop(video.videoWidth,video.videoHeight,zoom);
+    const finish=(rendered,workerCost)=>{
+      if(!active||token!==generation)return;
+    if(profiling)profiler.sample('asciiRender',workerCost ?? (performance.now()-renderAt)); const hudAt=performance.now();
+    if(rendered) watchdog.frame();
+    if(rendered){
+      const now=performance.now(),objects=aiEnabled&&now-detectedAt<1500?objectTracker.frame(now):[],visibleFaces=faceEnabled&&now-facesAt<1500?faceTracker.frame(now):[];
+      const hudMode=$('hud-mode').value;
+      drawDetections(canvas,[...objects,...visibleFaces],crop,now,{mode:hudMode});
+      const out=$('hud-telemetry');out.hidden=hudMode==='off'||!(aiEnabled||faceEnabled);
+      if(!hudStart)hudStart=now;hudFrames++;
+      if(now-hudStart>=500){const fps=hudFrames*1000/(now-hudStart);out.textContent=`OBJ ${objects.length} · FACE ${visibleFaces.length} · ${fps.toFixed(0)} FPS`;hudFrames=0;hudStart=now;}
+    }
+    metric('hud',hudAt); if(profiling&&rendered){if(previousRender)profiler.sample('renderGap',t-previousRender);previousRender=t;}
     if (!hasFrame && rendered) { hasFrame = true; sync(); }
-    if(rendered) $('exposure-value').textContent = $('auto-exposure').checked ? `${exposure.offset >= 0 ? '+' : ''}${Math.round(exposure.offset)}` : 'Off';
+    if(rendered && t-lastExposureUpdate>=250) {lastExposureUpdate=t; $('exposure-value').textContent = $('auto-exposure').checked ? `${exposure.offset >= 0 ? '+' : ''}${Math.round(exposure.offset)}` : 'Off';}
+    const cost=workerCost ?? (performance.now()-renderAt);renderAverage=renderSamples?renderAverage*.85+cost*.15:cost;renderSamples++;
+    if(renderSamples>=8 && renderAverage>45 && renderPressure<2){renderPressure++;renderSamples=0;recovery=0;}
+    else if(renderAverage<18){if(++recovery>=90&&renderPressure>0){renderPressure--;recovery=0;renderSamples=0;}}else recovery=0;
+    };
+    asciiWorker.check();
+    if(!asciiWorker.submit(video,{...options,exposure:options.exposure?{...options.exposure}:null},data=>{
+      if(!active||token!==generation)return;
+      if(canvas.width!==data.image.width)canvas.width=data.image.width;
+      if(canvas.height!==data.image.height)canvas.height=data.image.height;
+      canvas.getContext('2d').drawImage(data.image,0,0);
+      if(options.exposure&&data.exposure&&$('auto-exposure').checked)exposure.offset=data.exposure.offset;
+      finish(true,data.cost);
+    }))finish(render(video,canvas,options));
     last = t;
   }
-  if(aiEnabled && faceEnabled){
-    if(lastScan<=faceLast){void scan(t);void scanFaces(t);}
-    else {void scanFaces(t);void scan(t);}
-  } else {void scan(t);void scanFaces(t); }
-  frame = requestAnimationFrame(tick);
+  if(!busy && (aiEnabled||faceEnabled||deepRequest) && video.readyState>=2 && video.videoWidth){
+    scheduler.dispatch(visionJobs);
+  }
+  } catch(error) { console.error("Render failure",error); asciiWorker.fail(); }
 }
 function stop(preserveWide = false) {
+  clearDeep();
+  hudFrames=hudStart=0;$('hud-telemetry').hidden=true;$('hud-telemetry').textContent='';
+  watchdog.reset();
+  mobileBudget.reset();lastRaf=0;
+  asciiWorker.reset();
+  previousFrame=previousRender=0;renderAverage=renderSamples=renderPressure=recovery=lastExposureUpdate=0;lastVideoTime=-1;
   cameraInfo = null;
   adaptive.reset();reportBudget();
   if(!preserveWide){ if(wide) selectedDevice=normalDevice; wide=false; nativeWide=false; showZoom(); }
@@ -156,7 +317,9 @@ function stop(preserveWide = false) {
   hasFrame = false;
   cancelAnimationFrame(frame);
   closeCamera(video);
-  canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+  canvas.width=1;canvas.height=1;
+  if(!inferenceBusy){scanCanvas.width=1;scanCanvas.height=1;}
+  if(!faceBusy){faceCanvas.width=1;faceCanvas.height=1;}
   $('status').textContent = 'Camera off';
   $('camera-capabilities').textContent = 'Start camera to inspect capabilities';
   sync();
@@ -171,7 +334,7 @@ async function start(preserveWide = false) {
     if (!navigator.mediaDevices?.getUserMedia) throw Error('Camera requires HTTPS or localhost.');
     const stream = await openCamera(video, facing, selectedDevice);
     if (token !== generation) { stream.getTracks().forEach(t=>t.stop()); closeCamera(video); return; }
-    active = true;
+    active = true; watchdog.reset();
     stream.getVideoTracks().forEach(track=>track.addEventListener('ended',()=>{if(token===generation){stop();$('status').textContent='Camera disconnected';}},{once:true}));
     $('status').textContent = 'Camera active';
     void refreshDevices(stream, token);
@@ -268,7 +431,7 @@ $('settings').onclick = () => { $('panel').hidden = !$('panel').hidden; $('setti
 $('full').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else if ($('app').requestFullscreen) await $('app').requestFullscreen(); else $('app').classList.toggle('immersive'); } catch { $('app').classList.toggle('immersive'); } };
 window.addEventListener('keydown', e => { if(e.key === 'Escape') { $('panel').hidden = true; $('settings').setAttribute('aria-expanded','false'); $('app').classList.remove('immersive'); } });
 window.addEventListener('pagehide', ()=>stop());
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(active||busy))stop();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(active||busy)stop();void modelRegistry.releaseIdle();}});
 sync();reportBudget();
 $('quality').addEventListener('change',reportBudget);
 
@@ -286,3 +449,37 @@ async function refreshDevices(stream, token) {
   } catch { if(token === generation) $('camera-capabilities').textContent = 'Camera capabilities unavailable'; }
 }
 $('camera-device').onchange = () => { wide=false; nativeWide=false; showZoom(); selectedDevice = $('camera-device').value; if(active) void start(); };
+
+function profileSnapshot(){
+  let memory=null;try{memory=globalThis.tf?.memory?.()??null;}catch{}
+  const settings=video.srcObject?.getVideoTracks?.()[0]?.getSettings?.()??{};
+  return {...profiler.report(),models:modelRegistry.snapshot(),modelPolicy:budget(),watchdogEvents,mobileBudget:mobileBudget.settings($('quality').value,renderPressure),camera:{width:settings.width,height:settings.height,frameRate:settings.frameRate},renderPressure,renderAverage,configuration:{deepRunning,deepPending:!!deepRequest,quality:$('quality').value,density:+$('density').value,mode,zoom,aiEnabled,faceEnabled,extended:$('extended-ai').checked,regional:$('regional-ai').checked,adaptive:$('adaptive-ai').checked,inferenceBusy,faceBusy},tensorflow:memory,longTaskSupported:!!observer};
+}
+$('profile-enable').onchange=()=>{
+  profiling=$('profile-enable').checked;
+  if(profiling){profiler.reset();previousFrame=previousRender=0;lastBeat=performance.now();
+    try{if(globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')){observer=new PerformanceObserver(list=>{for(const e of list.getEntries())profiler.sample('longTask',e.duration);});observer.observe({entryTypes:['longtask']});}}catch{observer=null;}
+    heartbeat=setInterval(()=>{const now=performance.now();if(!document.hidden)profiler.sample('eventLoopDelay',Math.max(0,now-lastBeat-500));lastBeat=now;const r=profileSnapshot();const gap=r.metrics.renderGap?.meanMs;$('profile-status').textContent=`${gap?(1000/gap).toFixed(1):'—'} FPS · lag max ${r.metrics.eventLoopDelay?.maxMs??0} ms · tensors ${r.tensorflow?.numTensors??'—'}`;},500);
+  }else{clearInterval(heartbeat);observer?.disconnect();observer=null;$('profile-status').textContent='Profiling paused — export available';}
+};
+$('panel').addEventListener('change',e=>{if(profiling&&e.target.id!=='profile-enable')profiler.event(e.target.id,e.target.type==='checkbox'?e.target.checked:e.target.value);});
+for(const id of ['ai-scan','face-scan','flip','toggle'])$(id).addEventListener('click',()=>{if(profiling)profiler.event(id,{aiEnabled,faceEnabled,active});});
+$('profile-export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(profileSnapshot(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='ASCII-Lens-profile.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+
+// Independent heartbeat while the page can still execute JavaScript.
+setInterval(()=>{
+  if(!active||document.hidden)return;
+  asciiWorker.check();
+  for(const event of watchdog.check({active,visionSince:deepRunning?null:scheduler.startedAt,ready:video.readyState>=2&&video.videoWidth>0})){
+    watchdogEvents++;
+    if(profiling)profiler.event('watchdog',event);
+    if(event==='vision-timeout'){
+      aiEnabled=false;faceEnabled=false;resetScan();resetFaces();
+      for(const id of ['ai-scan','face-scan']){$(id).setAttribute('aria-pressed','false');$(id).textContent=id==='ai-scan'?'AI Scan':'Face Scan';}
+      $('status').textContent='Vision stalled — reload if scan cannot restart';
+    }else{
+      asciiWorker.fail();lastVideoTime=-1;renderPressure=2;
+      $('status').textContent='Render recovery — compatibility mode';
+    }
+  }
+},1000);

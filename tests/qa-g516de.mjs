@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {Tracker} from '../src/js/vision/tracking-engine.js';
+const d={class:'bottle',score:.9,bbox:[0,0,50,80],identityModel:'coco_ssd',identityId:'COCO-039'};
+const detail={detail:'water bottle',detailScore:.9,detailClassIndex:898,detailWNID:'n04557648',detailCatalogId:null};
+const t=new Tracker();t.update([{...d,...detail}],0);const id=t.frame(0)[0].id;
+t.update([{...d,bbox:[5,0,50,80]}],500);assert.equal(t.frame(500)[0].id,id);
+t.update([d],1000);t.update([d],2000);assert.equal(t.frame(2400)[0].detail,'water bottle');
+assert.equal(t.frame(2500)[0].detail,undefined);assert.equal(t.frame(2500)[0].detailWNID,undefined);
+t.update([{...d,identityId:'COCO-040'}],2600);assert.notEqual(t.tracks[0].id,id);
+const snapshot=t.tracks;t.update([],2400);assert.equal(t.tracks,snapshot);
+assert.equal(t.frame(4100).length,0);t.reset();t.update([d],0);assert.equal(t.tracks.length,1);
+const r={...d,approximate:true,identityModel:'mobilenet',identityId:'IMAGENET-0898',...detail};
+t.reset();t.update([r],0);const rid=t.tracks[0].id;t.update([{...r,detailWNID:'n00000001'}],100);assert.notEqual(t.tracks[0].id,rid);
+t.reset();t.update([d,{...d,bbox:[100,0,50,80]}],0);const ids=t.tracks.map(x=>x.id);t.update([{...d,bbox:[105,0,50,80]},{...d,bbox:[5,0,50,80]}],100);assert.deepEqual(t.tracks.map(x=>x.id),ids.reverse());
+console.log('PASS: temporal identity, detail expiry, stale update rejection, reset and one-to-one tracking');

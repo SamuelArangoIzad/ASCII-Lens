@@ -1,5 +1,5 @@
 export async function openCamera(video, facing, deviceId = '') {
-  const constraints = {width:{ideal:1280},height:{ideal:720}};
+  const constraints = {width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}};
   if(deviceId) constraints.deviceId = {exact:deviceId};
   else constraints.facingMode = {ideal:facing};
   const stream = await navigator.mediaDevices.getUserMedia({audio:false,video:constraints});
