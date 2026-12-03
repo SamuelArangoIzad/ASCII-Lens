@@ -1,5 +1,5 @@
 const scripts = new Map();
-function loadScript(url) {
+export function loadScript(url) {
   if (!scripts.has(url)) {
     const promise = new Promise((resolve,reject)=>{
       const script=document.createElement('script'); script.src=url; script.async=true;
