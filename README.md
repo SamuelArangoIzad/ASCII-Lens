@@ -2,7 +2,7 @@
 
 **Target release: V0.5.0 - Vision Intelligence**
 
-Development version: 0.5.0-rc.1. Not production-approved.
+Development version: 0.5.0. Not production-approved.
 
 Mobile-first browser application for live ASCII camera rendering and optional computer vision.
 
@@ -52,3 +52,13 @@ Copyright (c) 2026 Samuel Arango Diaz. All rights reserved for project-owned mat
 - [Project license](LICENSE)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [Changelog](CHANGELOG.md)
+
+
+## Release authorization
+
+Version 0.5.0 is authorized for publication by the project owner.
+Residual third-party licensing uncertainties remain documented
+in config/release-approval.json.
+
+This authorization is not an independent legal certification.
+Deep Scan and regional classification remain experimental.

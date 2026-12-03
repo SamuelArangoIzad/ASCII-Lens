@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-03
 
 ### Added
 - Vision Intelligence architecture, bilingual 10,000-record catalog, model identities, lazy registry and lifecycle management.
@@ -50,3 +50,13 @@
 - Real-time ASCII camera rendering.
 - RGB, Mono and Matrix filters.
 - Mobile-first interface.
+
+
+## Release authorization
+
+Version 0.5.0 is authorized for publication by the project owner.
+Residual third-party licensing uncertainties remain documented
+in config/release-approval.json.
+
+This authorization is not an independent legal certification.
+Deep Scan and regional classification remain experimental.

@@ -1,6 +1,6 @@
 # ASCII-Lens V0.5.0 - Release Status
 
-Branch: ASCII_LENS_V0_5. Candidate: 0.5.0-rc.1. Target: 0.5.0.
+Branch: ASCII_LENS_V0_5. Candidate: 0.5.0. Target: 0.5.0.
 
 ## Completed technical milestones
 
@@ -23,3 +23,13 @@ G5.1-G5.18: stability, catalog, model registry and evaluation, recognition, sema
 The catalog is not equivalent to 10,000 validated visual classes. Deep Scan and regional classification remain experimental. Automated tests do not establish production readiness or complete security assurance.
 
 No production release is authorized by this document.
+
+
+## Release authorization
+
+Version 0.5.0 is authorized for publication by the project owner.
+Residual third-party licensing uncertainties remain documented
+in config/release-approval.json.
+
+This authorization is not an independent legal certification.
+Deep Scan and regional classification remain experimental.
