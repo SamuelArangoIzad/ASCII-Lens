@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const load=async name=>import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../src/js/vision/'+name+'.js',import.meta.url))).toString('base64'));
+const {cleanDetections,DetailConfirmation}=await load('detection-precision');
+const {Tracker}=await load('tracking-engine');
+const {AdaptivePerformance}=await load('adaptive-performance');
+const {placeLabel}=await load('detection-overlay');
+const d={class:'bottle',score:.9,bbox:[10,10,30,50]};
+assert.equal(cleanDetections([d,{...d,score:.8},{...d,bbox:[1,2]}],100,100).length,1);
+const c=new DetailConfirmation();assert.equal(c.observe(d,0),false);assert.equal(c.observe(d,1000),true);
+const t=new Tracker();t.update([d],0);const id=t.frame(0)[0].id;t.update([{...d,bbox:[15,10,30,50]}],350);assert.equal(t.frame(350)[0].id,id);assert.equal(t.frame(2000).length,0);
+const a=new AdaptivePerformance();for(let i=0;i<5;i++)a.observe(600);assert.equal(a.settings('hd').level,2);assert.equal(a.settings('hd',false).objectSize,960);
+const p=placeLabel(95,0,20,40,15,100,100,[]);assert.ok(p.x>=0&&p.x+p.w<=100&&p.y>=0);
+const html=await readFile(new URL('../index.html',import.meta.url),'utf8');const app=await readFile(new URL('../src/js/app.js',import.meta.url),'utf8');const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);for(const m of app.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),'Missing DOM id: '+m[1]);
+console.log('PASS: filtering, confirmation, tracking, adaptive budget, label bounds, DOM IDs');

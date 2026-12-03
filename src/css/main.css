@@ -19,3 +19,6 @@
 
 /* Keep controls accessible on narrow screens. */
 .topbar{flex-wrap:wrap;gap:6px} #status{max-width:100%;flex:1 1 100px} #panel{max-height:calc(100dvh - 110px);overflow:auto} .round{flex-shrink:0}
+
+/* G4.9: narrow viewport and short landscape controls */
+.zoom-controls{max-width:100%;gap:4px;flex-wrap:wrap}.zoom-controls button{min-width:44px;padding:0 5px}#panel input[type=checkbox]{width:22px;height:22px;justify-self:end}#panel output,#panel p{overflow-wrap:anywhere;margin:0} @media(orientation:landscape) and (max-height:550px){.zoom-controls{position:static;max-width:100%;width:100%;padding:0}.bottom{overflow-y:auto}.zoom-controls button{min-width:44px}}

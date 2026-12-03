@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.0 — Advanced Vision
+
+- Camera device selection and conditional native ultra-wide 0.5x support.
+- MobileNet V2 extended classification and approximate regional search.
+- Detection filtering, temporal confirmation and motion-aware tracking.
+- Adaptive inference budgets and Tactical HUD 2.0.
+- Camera lifecycle and responsive layout corrections; reproducible QA tests.
+- Physical device and real-world model validation remain pending.
+
 ## v0.3.0
 
 - PNG capture, HD profiles, six palettes, digital zoom and automatic brightness.
