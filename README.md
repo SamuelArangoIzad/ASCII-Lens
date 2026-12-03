@@ -1,30 +1,54 @@
-# ASCII Lens
+# ASCII-Lens
 
-Live ASCII camera with local computer vision. Version 0.4.0 — Advanced Vision.
+**Target release: V0.5.0 - Vision Intelligence**
 
-[Open ASCII Lens](https://samuelarangoizad.github.io/ASCII-Lens/)
+Development version: 0.5.0-rc.1. Not production-approved.
 
-## Run locally
+Mobile-first browser application for live ASCII camera rendering and optional computer vision.
 
-```sh
-python -m http.server 8000 --bind 127.0.0.1
-```
-
-Open http://127.0.0.1:8000. Camera access requires localhost or HTTPS and permission. No backend or build step is required.
+Public application: https://samuelarangoizad.github.io/ASCII-Lens/ (the deployed version may differ).
 
 ## Features
 
-- Six palettes, three quality profiles, digital zoom 1–5x, automatic digital brightness and PNG export.
-- Camera selection and native 0.5x zoom or an exposed ultra-wide lens where supported by the browser and hardware.
-- Optional COCO-SSD object detection, MediaPipe face detection and MobileNet V2 extended classification.
-- Optional approximate regional classification, temporal confirmation, duplicate filtering and motion-aware tracking with temporary IDs.
-- Adaptive AI inference budget and Tactical HUD 2.0 with distinct object, face and approximate-region labels.
-- Camera stops when the page is hidden; restart manually.
+- Live ASCII rendering, camera selection where supported, digital zoom and supported native zoom controls.
+- Six color palettes, adjustable density and quality, PNG capture.
+- COCO-SSD object detection (80 class identities), MobileNet V2 classification (1,000 class identities), and BlazeFace face detection.
+- Regional classification, detection fusion, provenance, temporal tracking and Tactical HUD 3.0.
+- Experimental OWL-ViT Deep Scan; automatic and 11 specialized recognition profiles.
+- Bilingual semantic catalog with 10,000 records; these are not 10,000 independently trained visual classes.
+- Centralized single-flight inference scheduler, lazy model registry, lifecycle management, adaptive budgets, workers, OffscreenCanvas where available, watchdog, bounded catalog caching and diagnostics.
 
-## Privacy and limitations
+Regional classification and Deep Scan remain experimental. Model predictions are not guaranteed correct.
 
-Runtime libraries and model weights are downloaded from external hosts; camera frames are processed locally. No identity recognition or backend. Extended classification is limited to model categories and regional boxes are approximate. Confidence scores are model outputs, not measured accuracy. Ultra-wide availability depends on browser-exposed camera capabilities. HD and AI may reduce frame rate. Adaptive processing uses inference latency, not direct battery or temperature measurements.
+## Technology
 
-## Tests
+HTML, CSS, JavaScript ES modules, Canvas and MediaDevices APIs. TensorFlow.js 4.22.0, COCO-SSD 2.2.3, MobileNet 2.1.1, MediaPipe Tasks Vision 0.10.21 and Transformers.js 3.8.1. Static GitHub Pages hosting; no application backend or paid inference API. External library and model downloads require connectivity.
 
-Run `node tests/qa-g49.mjs` from the repository root. This checks filtering, confirmation, tracking, adaptive budget, label bounds and DOM IDs. Physical camera permissions, lens switching, model downloads, PNG capture, portrait/landscape layout and real-world detection remain manual release checks on desktop and mobile.
+## Local execution
+
+```bash
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Open http://127.0.0.1:8000/ and grant camera permission. Camera access requires a supported browser and secure context (HTTPS or localhost).
+
+## Structure
+
+- `index.html`, `privacy.html`: application and privacy page.
+- `src/css`, `src/js/core`, `src/js/vision`, `src/js/workers`: runtime.
+- `data/vision`: catalog and model identity data.
+- `docs`, `scripts`, `tests`: documentation, development tools and QA.
+
+## Quality assurance
+
+Automated regression baseline: 25 suites. Physical-camera verification, quantitative performance, network inspection and final licensing review remain pending. See [release status](docs/RELEASE_STATUS.md).
+
+## Privacy and license
+
+Processing is designed to take place on the user's device. See [privacy policy](privacy.html).
+
+Copyright (c) 2026 Samuel Arango Diaz. All rights reserved for project-owned materials under LicenseRef-ASCII-Lens-Proprietary. Third-party materials retain their respective licenses.
+
+- [Project license](LICENSE)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Changelog](CHANGELOG.md)

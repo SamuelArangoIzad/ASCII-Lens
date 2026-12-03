@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const {MobileBudget}=await import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../src/js/core/mobile-budget.js',import.meta.url))).toString('base64'));
+const b=new MobileBudget();
+assert.equal(b.settings('hd').quality,'hd');
+for(let i=0;i<8;i++)b.observe(100);
+assert.deepEqual(b.settings('hd'),{level:2,quality:'performance',fpsCap:12});
+for(let i=0;i<360;i++)b.observe(16);
+assert.equal(b.level,0);
+const low=new MobileBudget({cores:4,coarse:true});
+assert.equal(low.settings('hd').quality,'balanced');
+for(let i=0;i<10000;i++)low.observe(i%2?16:100);
+assert.equal(low.level,1);
+assert.equal(low.settings('hd',2).quality,'performance');
+low.reset();assert.equal(low.level,1);
+console.log('PASS: mobile hints, pressure escalation, recovery, oscillation resistance, reset');

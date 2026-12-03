@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+### Added
+- Vision Intelligence architecture, bilingual 10,000-record catalog, model identities, lazy registry and lifecycle management.
+- Experimental OWL-ViT Deep Scan, contextual candidates, catalog search and specialized profiles.
+- Detection fusion, provenance, temporal tracking and Tactical HUD 3.0.
+- Proprietary license, third-party notices and privacy policy.
+
+### Improved
+- Centralized scheduling, adaptive mobile budgets, worker rendering, watchdog recovery, bounded catalog caching and HUD layout.
+
+### Fixed
+- MediaPipe dependency version, selected ambiguous model associations, stale details and duplicate detections.
+
+### Release status
+- Development baseline: 25 automated regression suites. Physical-device QA, measured performance, network inspection and final license review pending.
+- Release candidate; not production-approved.
+
+
 ## v0.4.0 — Advanced Vision
 
 - Camera device selection and conditional native ultra-wide 0.5x support.

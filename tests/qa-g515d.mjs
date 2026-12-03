@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {rankCandidates,suggestCatalog} from '../src/js/vision/catalog-candidates.js';
+assert.deepEqual(rankCandidates([{label:'Bottle',rank:10},{label:'bottle',rank:12},{label:'cup',rank:8},{label:'invalid, label',rank:99}]).map(x=>x.label),['bottle','cup']);
+assert.equal(rankCandidates(Array.from({length:9},(_,i)=>({label:'item '+i,rank:i}))).length,4);
+const seed={id:'HOUSEHOLD-000001',name:{en:'bottle'},aliases:{en:['flask']},subcategory:'containers'};
+const rows=[seed,{...seed,id:'HOUSEHOLD-000002',name:{en:'glass bottle'},aliases:{en:['flask']}},{...seed,id:'HOUSEHOLD-000003',name:{en:'plastic bottle'},aliases:{en:[]}}];
+const view={get:id=>rows.find(x=>x.id===id),list:()=>rows};let loads=[];
+const catalog={categoryMetadata:async()=>({shards:new Map([['household',{}],['animals',{}]])}),loadCategory:async c=>{loads.push(c);return view;}};
+const d={class:'bottle',score:.9,identityModel:'coco_ssd',catalogId:seed.id};
+const bad={class:'cat',score:.1,identityModel:'coco_ssd',catalogId:'ANIMALS-000001',detailScore:.9,detailClassIndex:1,detailWNID:'n01443537',detailCatalogId:'ANIMALS-000001'};
+assert.deepEqual(await suggestCatalog(catalog,[d,bad],0),['bottle','thermos','water bottle','glass bottle']);assert.deepEqual(loads,['household']);
+assert.deepEqual(await suggestCatalog(catalog,[d],1501),[]);
+console.log('PASS: relevance ranking, normalized deduplication, alias ranking, invalid seed rejection, candidate limit');

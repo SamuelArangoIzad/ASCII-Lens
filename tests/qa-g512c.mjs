@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const src=await readFile('src/js/vision/model-registry.js');
+const {ModelRegistry}=await import('data:text/javascript;base64,'+src.toString('base64'));
+const r=new ModelRegistry();let loads=0,disposed=0,finish;
+r.register('test',{},()=>({id:++loads,dispose:()=>new Promise(resolve=>{finish=()=>{disposed++;resolve();};})}));
+const pending=r.acquire('test');assert.equal(await r.release('test'),'busy');
+const a=await pending,b=await r.acquire('test');assert.equal(a.model,b.model);assert.equal(await r.release('test'),'busy');a.release();a.release();assert.equal(r.snapshot()[0].users,1);b.release();
+const releasing=r.release('test');await Promise.resolve();const next=r.acquire('test');assert.equal(loads,1);finish();assert.equal(await releasing,'released');const c=await next;assert.equal(c.model.id,2);assert.equal(disposed,1);c.release();
+r.register('no-disposer',{},()=>({}));await r.load('no-disposer');assert.equal(await r.release('no-disposer'),'unsupported');
+r.register('failed-load',{},()=>{throw Error('offline');});await assert.rejects(r.acquire('failed-load'),/offline/);assert.equal(r.snapshot().find(x=>x.id==='failed-load').users,0);
+r.register('failed-dispose',{},()=>({close(){throw Error('close failed');}}));await r.load('failed-dispose');assert.equal(await r.release('failed-dispose'),'failed');assert.equal(r.snapshot().find(x=>x.id==='failed-dispose').state,'error');
+const app=await readFile('src/js/app.js','utf8');for(const id of ['coco_ssd','mobilenet','blazeface'])assert.ok(app.includes(`modelRegistry.acquire('${id}')`));for(const lease of ['objectLease','classifierLease','faceLease'])assert.ok(app.includes(`${lease}?.release()`));
+console.log('PASS: leases, busy protection, disposal serialization, reload, unsupported disposal, failure recovery');

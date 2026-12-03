@@ -1,3 +1,4 @@
+import {modelRegistry} from './model-registry.js';
 const scripts = new Map();
 export function loadScript(url) {
   if (!scripts.has(url)) {
@@ -12,16 +13,10 @@ export function loadScript(url) {
   }
   return scripts.get(url);
 }
-let loading;
-export function loadDetector() {
-  if (!loading) {
-    loading=(async()=>{
+modelRegistry.register('coco_ssd',{"packageVersion":"2.2.3","architecture":"lite_mobilenet_v2","kind":"object-detection","package":"@tensorflow-models/coco-ssd","runtime":"tensorflow-js","capabilities":["object-detection","bounding-boxes"],"vocabulary":"COCO","classCount":80,"inputMode":"frame","resourceTier":"standard","weightTerms":"pending"},async()=>{
       await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
       await globalThis.tf.ready();
       await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
       return globalThis.cocoSsd.load({base:'lite_mobilenet_v2'});
-    })();
-    loading.catch(()=>{loading=null;});
-  }
-  return loading;
-}
+});
+export function loadDetector(){return modelRegistry.load('coco_ssd');}

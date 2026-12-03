@@ -1,0 +1,54 @@
+ASCII-Lens Proprietary License
+
+Copyright (c) 2026 Samuel Arango Diaz.
+All rights reserved.
+
+SPDX-License-Identifier: LicenseRef-ASCII-Lens-Proprietary
+
+1. SCOPE
+
+This notice applies exclusively to the original project code,
+designs, and documentation for which the copyright holder
+owns the relevant rights.
+
+Third-party software, models, datasets, and other materials
+remain subject to their respective licenses.
+
+2. PERMITTED USE
+
+Users may access and operate the publicly hosted ASCII-Lens
+application through its intended interface.
+
+Rights expressly granted under applicable platform terms
+or applicable law remain unaffected.
+
+3. RESTRICTIONS
+
+Except as expressly permitted by applicable law or platform
+terms, reproduction, modification, redistribution,
+commercial exploitation, and distribution of derivative
+works require prior written authorization from the
+copyright holder.
+
+Public access to the repository does not constitute a
+general open-source license.
+
+4. THIRD-PARTY MATERIALS
+
+Nothing in this notice restricts rights granted under
+applicable third-party licenses.
+
+Refer to THIRD_PARTY_NOTICES.md and the corresponding
+third-party license documents.
+
+5. WARRANTY
+
+To the extent permitted by applicable law, the software is
+provided AS IS, without warranties of any kind, express
+or implied.
+
+6. LIABILITY
+
+To the extent permitted by applicable law, the copyright
+holder shall not be liable for damages arising from use
+of the software.

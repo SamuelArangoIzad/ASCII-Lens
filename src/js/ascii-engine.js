@@ -1,7 +1,13 @@
-const sample = document.createElement('canvas');
+const sample = typeof document !== 'undefined' ? document.createElement('canvas') : new OffscreenCanvas(1,1);
 const ctx = sample.getContext('2d', {willReadFrequently:true});
 const glyphs = ' .`^,:;Il!i~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$';
 let lum = new Float32Array(0);
+const paletteCache=new Map();
+function cachedColor(mode,r,g,b,l){
+  if(mode==='rgb')return paletteColor(mode,r,g,b,l);
+  let colors=paletteCache.get(mode);if(!colors){colors=Array.from({length:256},(_,i)=>paletteColor(mode,0,0,0,i));paletteCache.set(mode,colors);}
+  return colors[l];
+}
 const clamp = x => Math.max(0, Math.min(255, x));
 // Preserve original modes; new palettes map luminance to colored phosphors.
 export function paletteColor(mode,r,g,b,l) {
@@ -35,7 +41,7 @@ export function exposureOffset(mean, previous=0, elapsed=40) {
   const alpha = 1-Math.exp(-Math.max(0,Math.min(250,elapsed))/650);
   return previous+(target-previous)*alpha;
 }
-export function render(video, canvas, {columns=100, mode='rgb', brightness=0, contrast=1.3, quality='balanced', edges=0.3, zoom=1, exposure=null}={}) {
+export function render(video, canvas, {columns=100, mode='rgb', brightness=0, contrast=1.3, quality='balanced', edges=0.3, zoom=1, exposure=null}={}, source=video) {
   if (!video.videoWidth || !video.videoHeight || video.readyState < 2) return false;
   const profile = PROFILES[quality] || PROFILES.balanced;
   const scale = profile.size / Math.max(video.videoWidth, video.videoHeight);
@@ -49,7 +55,7 @@ export function render(video, canvas, {columns=100, mode='rgb', brightness=0, co
   if (sample.width !== columns) sample.width = columns;
   if (sample.height !== rows) sample.height = rows;
   const crop = sourceCrop(video.videoWidth, video.videoHeight, zoom);
-  ctx.drawImage(video,crop.x,crop.y,crop.width,crop.height,0,0,columns,rows);
+  ctx.drawImage(source,crop.x,crop.y,crop.width,crop.height,0,0,columns,rows);
   const data = ctx.getImageData(0,0,columns,rows).data;
   if(lum.length!==columns*rows) lum = new Float32Array(columns*rows);
   for(let i=0;i<lum.length;i++) lum[i]=.2126*data[i*4]+.7152*data[i*4+1]+.0722*data[i*4+2];
@@ -64,8 +70,8 @@ export function render(video, canvas, {columns=100, mode='rgb', brightness=0, co
   c.font=`${ch}px monospace`; c.textBaseline='top';
   for(let y=0;y<rows;y++) for(let x=0;x<columns;x++) {
     const k=y*columns+x, i=k*4;
-    const dx=lum[y*columns+Math.min(columns-1,x+1)]-lum[y*columns+Math.max(0,x-1)];
-    const dy=lum[Math.min(rows-1,y+1)*columns+x]-lum[Math.max(0,y-1)*columns+x];
+    const dx=edges?lum[y*columns+Math.min(columns-1,x+1)]-lum[y*columns+Math.max(0,x-1)]:0;
+    const dy=edges?lum[Math.min(rows-1,y+1)*columns+x]-lum[Math.max(0,y-1)*columns+x]:0;
     const boost=Math.min(90,(Math.abs(dx)+Math.abs(dy))*0.5)*edges;
     const r=Math.round(clamp((data[i]-128)*contrast+128+brightness+compensation+boost));
     const g=Math.round(clamp((data[i+1]-128)*contrast+128+brightness+compensation+boost));
@@ -73,7 +79,7 @@ export function render(video, canvas, {columns=100, mode='rgb', brightness=0, co
     const l=Math.round(.2126*r+.7152*g+.0722*b);
     const glyph=glyphs[Math.round(l/255*(glyphs.length-1))];
     if(glyph===' ') continue;
-    c.fillStyle=paletteColor(mode,r,g,b,l);
+    c.fillStyle=cachedColor(mode,r,g,b,l);
     c.fillText(glyph,x*cw,y*ch,cw);
   }
   return true;

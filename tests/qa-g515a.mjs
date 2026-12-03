@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {selectCandidates} from '../src/js/vision/semantic-candidates.js';
+const d={class:'bottle',score:.9,identityModel:'coco_ssd'};
+assert.deepEqual(selectCandidates([d],100),['bottle','thermos','water bottle']);
+assert.deepEqual(selectCandidates([d],1501),[]);
+assert.deepEqual(selectCandidates([d],-1),[]);
+assert.deepEqual(selectCandidates([{...d,score:NaN}],0),[]);
+assert.deepEqual(selectCandidates([{...d,score:.4}],0),[]);
+assert.deepEqual(selectCandidates([{...d,approximate:true}],0),[]);
+const detail={...d,detail:'water bottle',detailScore:.9,detailClassIndex:898,detailWNID:'n04557648'};
+assert.deepEqual(selectCandidates([detail,d],0),['bottle','water bottle','thermos']);
+assert.equal(selectCandidates([d,{...d,class:'person'}],0).length,4);
+console.log('PASS: context candidates, stale rejection, provenance, ranking, deduplication and limit');

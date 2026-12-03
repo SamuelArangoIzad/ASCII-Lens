@@ -1,0 +1,14 @@
+{
+  "version": "0.5.0-rc.1",
+  "targetVersion": "0.5.0",
+  "productionApproved": false,
+  "blockers": [
+    "Historical catalog provenance",
+    "Final model weight licensing",
+    "Transitive dependency licensing",
+    "Physical camera QA evidence",
+    "Quantitative performance evidence",
+    "Runtime network verification"
+  ],
+  "timestamp": "2026-12-03T19:59:39.108900+00:00"
+}

@@ -1,2 +1,41 @@
 .DS_Store
 Thumbs.db
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Local backups
+*.bak
+*.tmp
+*.zip
+
+# Credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Temporary installers
+/scripts/install_*.py
+/scripts/*-payload.json
+/scripts/g514b4a/
+/scripts/g514b4b/
+
+# Internal diagnostics
+/docs/**/*.json
+/docs/catalog-*.json
+/docs/model-*.json
+
+# Experimental laboratories
+/tests/*-lab-*.html
+/tests/ai-compatibility-*.html
+/tests/benchmark-*.html
+
+# Local build output
+/_site/
+/dist/
+/node_modules/
